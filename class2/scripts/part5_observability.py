@@ -16,6 +16,12 @@ def _fmt_ms(value: object) -> str:
     return f"{float(value):.0f}ms"
 
 
+def _fmt_num(value: object) -> str:
+    if value is None:
+        return "n/a"
+    return f"{float(value):.1f}"
+
+
 async def poll_metrics(url: str, interval: float, count: int) -> None:
     root = url.rstrip("/")
     print(f"Polling {root}/metrics every {interval}s ({count} samples)")
@@ -32,7 +38,7 @@ async def poll_metrics(url: str, interval: float, count: int) -> None:
                         f"[{i+1}] queue_depth={data.get('queue_depth')} "
                         f"requests={stats.get('count')} "
                         f"avg_ttft={_fmt_ms(stats.get('avg_ttft_ms'))} "
-                        f"avg_queue={stats.get('avg_queue_ms', 0):.0f}ms "
+                        f"avg_queue={_fmt_ms(stats.get('avg_queue_ms'))} "
                         f"kv={data.get('kv')}"
                     )
                 else:
@@ -40,9 +46,13 @@ async def poll_metrics(url: str, interval: float, count: int) -> None:
                         f"[{i+1}] active={data.get('active_requests')} "
                         f"avg_ttft={_fmt_ms(data.get('avg_ttft_ms'))} "
                         f"p95_ttft={_fmt_ms(data.get('p95_ttft_ms'))} "
+                        f"avg_prompt={_fmt_ms(data.get('avg_prompt_ms'))} "
+                        f"avg_decode={_fmt_ms(data.get('avg_predicted_ms'))} "
                         f"avg_total={_fmt_ms(data.get('avg_total_ms'))} "
                         f"p95_total={_fmt_ms(data.get('p95_total_ms'))} "
-                        f"tok/s={data.get('avg_tokens_per_sec', 0):.1f} "
+                        f"prompt_tps={_fmt_num(data.get('avg_prompt_per_second'))} "
+                        f"decode_tps={_fmt_num(data.get('avg_predicted_per_second'))} "
+                        f"tok/s={_fmt_num(data.get('avg_tokens_per_sec'))} "
                         f"gpu={data.get('gpu')}"
                     )
             except Exception as exc:

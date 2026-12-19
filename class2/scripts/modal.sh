@@ -166,7 +166,14 @@ verify_one() {
       ;;
     llama-engine)
       echo "GET $url/health ..."
-      curl -sS -m 60 "$url/health" | jq . 2>/dev/null || curl -sS -m 60 "$url/health"
+      # llama.cpp can take a while to finish loading the GGUF, so poll instead of
+      # relying on a single long curl that can time out during startup.
+      for _ in $(seq 1 24); do
+        if curl -sS -m 5 "$url/health" | jq . 2>/dev/null || curl -sS -m 5 "$url/health"; then
+          break
+        fi
+        sleep 5
+      done
       ;;
     litellm)
       echo "GET $url/health/liveliness ..."

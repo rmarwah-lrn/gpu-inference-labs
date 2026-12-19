@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
+import re
 import statistics
 import time
 from dataclasses import asdict, dataclass
@@ -11,6 +12,9 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from lib.client_utils import DEFAULT_BASE_URL, DEFAULT_MODEL, fetch_metrics, long_context_prompt
+
+QUEUE_RE = re.compile(r"Queue:\s*([0-9.]+)\s*ms", re.IGNORECASE)
+TTFT_RE = re.compile(r"TTFT:\s*([0-9.]+)\s*ms", re.IGNORECASE)
 
 
 @dataclass
@@ -60,9 +64,41 @@ async def _one_request(
                         "total_ms": (time.perf_counter() - t0) * 1000,
                         "tokens": 0,
                     }
+                ctype = resp.headers.get("content-type", "")
+                if "text/event-stream" not in ctype:
+                    body = await resp.aread()
+                    total_ms = (time.perf_counter() - t0) * 1000
+                    text = body.decode(errors="replace")
+                    queue_match = QUEUE_RE.search(text)
+                    ttft_match = TTFT_RE.search(text)
+                    if queue_match:
+                        try:
+                            ttft_ms = float(queue_match.group(1))
+                        except ValueError:
+                            pass
+                    if ttft_match:
+                        try:
+                            ttft_ms = float(ttft_match.group(1))
+                        except ValueError:
+                            pass
+                    if ttft_ms == 0.0:
+                        ttft_ms = total_ms
+                    tokens = max(1, len(text.split()))
+                    tps = tokens / max(total_ms / 1000, 1e-6)
+                    return {
+                        "ok": True,
+                        "status": resp.status_code,
+                        "ttft_ms": ttft_ms,
+                        "total_ms": total_ms,
+                        "tokens": tokens,
+                        "tokens_per_sec": tps,
+                    }
+
                 tokens = 0
                 first = True
+                raw_lines: List[str] = []
                 async for line in resp.aiter_lines():
+                    raw_lines.append(line)
                     if not line or not line.startswith("data:"):
                         continue
                     payload = line.removeprefix("data:").strip()
@@ -73,6 +109,23 @@ async def _one_request(
                         first = False
                     tokens += 1
                 total_ms = (time.perf_counter() - t0) * 1000
+                if tokens == 0:
+                    raw_text = "\n".join(raw_lines)
+                    queue_match = QUEUE_RE.search(raw_text)
+                    ttft_match = TTFT_RE.search(raw_text)
+                    if queue_match:
+                        try:
+                            ttft_ms = float(queue_match.group(1))
+                        except ValueError:
+                            pass
+                    if ttft_match:
+                        try:
+                            ttft_ms = float(ttft_match.group(1))
+                        except ValueError:
+                            pass
+                    if ttft_ms == 0.0:
+                        ttft_ms = total_ms
+                    tokens = max(1, len(raw_text.split()))
                 tps = tokens / max(total_ms / 1000, 1e-6)
                 return {
                     "ok": True,
@@ -171,6 +224,8 @@ async def sweep_concurrency(
     levels: List[int],
     *,
     long_context: bool = False,
+    max_tokens: int = 64,
+    context_tokens: int = 1500,
 ) -> List[LoadResult]:
     results: List[LoadResult] = []
     for level in levels:
@@ -179,6 +234,8 @@ async def sweep_concurrency(
             concurrency=level,
             num_requests=level,
             long_context=long_context,
+            max_tokens=max_tokens,
+            context_tokens=context_tokens,
         )
         print_load_result(f"concurrency={level}", result)
         results.append(result)
@@ -198,7 +255,13 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.sweep:
-        asyncio.run(sweep_concurrency(args.base_url, [4, 8, 16, 32], long_context=args.long_context))
+        asyncio.run(
+            sweep_concurrency(
+                args.base_url,
+                [4, 8, 16, 32],
+                long_context=args.long_context,
+            )
+        )
     else:
         result = asyncio.run(
             run_load_test(base_url=args.base_url, concurrency=args.concurrency, long_context=args.long_context)

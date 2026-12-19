@@ -135,10 +135,11 @@ class ModelBundle:
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_id)
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
+        load_kwargs: Dict[str, Any] = {}
         if dtype is None:
-            load_kwargs: Dict[str, Any] = {"dtype": "auto"}
+            load_kwargs["torch_dtype"] = "auto"
         else:
-            load_kwargs = {"dtype": dtype}
+            load_kwargs["torch_dtype"] = dtype
         self.model = AutoModelForCausalLM.from_pretrained(self.model_id, **load_kwargs)
         self.model.to(self.device)
         self.model.eval()

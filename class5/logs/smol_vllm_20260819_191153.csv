@@ -1,0 +1,4 @@
+prompt_tokens_total,generation_tokens_total,time_to_first_token_avg_ms,tpot_avg_ms,e2e_request_latency_avg_ms,prompt_len_avg,prefill_latency_avg_ms,decode_latency_avg_ms,experiment,timestamp
+992,400,969.2692543001613,23.929712263856747,1422.135443800289,49.6,23.116874998959247,23.6679881154774,exp1_continuous_batching,2026-08-19T19:11:53.094970
+640,100,181.65437089992338,12.172811437358177,388.72217500102124,64.0,19.5963855003356,11.86459239144587,exp2_memory_pressure,2026-08-19T19:11:53.095364
+0,0,0,0,0,0,0,0,exp4_throughput,2026-08-19T19:11:53.095649
